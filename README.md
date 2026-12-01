@@ -108,6 +108,22 @@ After installation, set up Brave sync to synchronize your browser data:
    - Open tabs
    - Saved tab groups
 
+### Atuin Setup
+
+The dotfiles turn on `auto_sync` for Atuin, but shell history only syncs after you log in:
+
+1. On a machine that already syncs, print the encryption key:
+```bash
+atuin key
+```
+2. On the new machine, log in. It asks for your password and that key:
+```bash
+atuin login -u <username>
+atuin sync
+```
+
+Without the same key, the history from your other machines can't be decrypted.
+
 ### Obsidian Setup
 
 After installation, remember to login to Obsidian to sync your notes:
