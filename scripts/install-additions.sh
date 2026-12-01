@@ -73,6 +73,13 @@ fi
 
 echo "Installing ai tools..."
 
+# Omarchy declares node as a lazy mise tool, so a clean machine has none
+# installed. mise will not install it as a dependency of an npm: tool (fails
+# with "failed to resolve configured install dependency 'node@latest' ...
+# while offline"), so install it explicitly first.
+echo "Installing mise-managed node (needed by npm: tools)..."
+mise install node
+
 for entry in "${MISE_AI_TOOLS[@]}"; do
     read -r package command <<<"$entry"
     command=${command:-$package}
