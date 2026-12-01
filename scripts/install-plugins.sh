@@ -47,6 +47,10 @@ plugin_enabled() {
         jq -e --arg id "$1" 'any(.[]; .id == $id and .enabled)' >/dev/null
 }
 
+for id in "${BUILTIN_PLUGINS[@]}"; do
+    plugin_enabled "$id" || omarchy plugin enable "$id" || echo "Warning: Failed to enable $id"
+done
+
 if [ ${#PLUGINS[@]} -eq 0 ]; then
     echo "No plugins configured in plugins.conf."
     exit 0
@@ -56,7 +60,7 @@ echo "Installing Omarchy plugins..."
 failed=()
 
 for entry in "${PLUGINS[@]}"; do
-    IFS='|' read -r id url scope post_install <<<"$entry"
+    IFS='|' read -r id url scope post_install description <<<"$entry"
 
     if [ -z "$id" ] || [ -z "$url" ]; then
         echo "Warning: Invalid plugin entry (need id|url|scope|post-install): $entry"
@@ -67,7 +71,10 @@ for entry in "${PLUGINS[@]}"; do
     case "$scope" in
     all) ;;
     optional)
-        read -p "Install optional plugin '$id' ($url)? [y/N]: " answer
+        echo ""
+        echo "Optional plugin: ${description:-$id}"
+        echo "  $id ($url)"
+        read -p "Install it? [y/N]: " answer
         if [[ ! "$answer" =~ ^[Yy]$ ]]; then
             echo "Skipping $id."
             continue
