@@ -154,6 +154,10 @@ If you opted into Elgato tools during setup, OpenDeck (Stream Deck) and OpenXLR 
 
 If you opted into WireView tools during setup, `wireviewd` is enabled and the `wireview_hwmon` module exposes per-pin voltage, current, power and temperatures to `sensors` and `/sys/class/hwmon`. See [wireview-setup.md](docs/wireview-setup.md) for the manual steps and security notes.
 
+### Cooling (liquidctl, LACT, CoolerControl)
+
+If you opted into cooling tools during setup, liquidctl, LACT and CoolerControl are installed and the `lactd` and `coolercontrold` daemons are enabled. CoolerControl opens as a web app (https://localhost:11987) because its native window does not render on NVIDIA under Wayland. See [cooling-setup.md](docs/cooling-setup.md) for the packaging details, manual steps and removal.
+
 ### Mosh over Tailscale (Moshi on iOS)
 
 If you opted into mosh during setup, `sshd` runs with key-only logins, SSH and mosh are open on `tailscale0` only, and Tailscale SSH is turned off once `~/.ssh/authorized_keys` has a key, because Moshi cannot start `mosh-server` through Tailscale SSH. Add one public key per client device to `authorized_keys` before relying on it. Clients that used Tailscale SSH before will see a changed host key. To go back, run `sudo tailscale set --ssh=true`.

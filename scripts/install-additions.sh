@@ -180,10 +180,60 @@ fi
 
 # Optional: Cooling tools (fan/pump control)
 if [ ${#COOLING_TOOLS[@]} -gt 0 ]; then
-    read -p "Would you like to install cooling tools (liquidctl)? [y/N]: " install_cooling
+    read -p "Would you like to install cooling tools (liquidctl, LACT, CoolerControl)? [y/N]: " install_cooling
     if [[ "$install_cooling" =~ ^[Yy]$ ]]; then
         echo "Installing cooling tools..."
         install_packages "${COOLING_TOOLS[@]}"
+
+        if is_installed "lact"; then
+            echo "Enabling LACT daemon..."
+            sudo systemctl enable --now lactd || echo "Warning: Failed to enable lactd"
+        fi
+
+        if [ ${#COOLERCONTROL_TOOLS[@]} -gt 0 ]; then
+            echo "Installing CoolerControl..."
+            if pacman -Si "${COOLERCONTROL_TOOLS[@]}" &>/dev/null; then
+                install_packages "${COOLERCONTROL_TOOLS[@]}"
+            else
+                # Omarchy's stable mirror is a dated Arch snapshot that predates
+                # CoolerControl in extra. Install the signed packages straight
+                # from Arch; pacman verifies them with archlinux-keyring, and the
+                # mirror's copy takes over once the snapshot moves past it.
+                missing=()
+                for pkg in "${COOLERCONTROL_TOOLS[@]}"; do
+                    is_installed "$pkg" || missing+=("https://archlinux.org/packages/extra/x86_64/$pkg/download/")
+                done
+                if [ ${#missing[@]} -gt 0 ]; then
+                    echo "  Not in the Omarchy mirror yet; installing from archlinux.org..."
+                    sudo pacman -U --needed --noconfirm "${missing[@]}" ||
+                        echo "Warning: Failed to install CoolerControl from archlinux.org"
+                fi
+            fi
+            if is_installed "coolercontrold"; then
+                echo "Enabling CoolerControl daemon..."
+                sudo systemctl enable --now coolercontrold || echo "Warning: Failed to enable coolercontrold"
+            fi
+
+            # The native GUI embeds Qt WebEngine, which renders garbage (Vulkan
+            # fallback, no GBM) or a blank window on NVIDIA under Wayland. The
+            # daemon serves the same UI, so point the launcher at it instead.
+            if is_installed "coolercontrol"; then
+                echo "Pointing the CoolerControl launcher at the daemon's web UI..."
+                mkdir -p "$HOME/.local/share/applications"
+                cat >"$HOME/.local/share/applications/org.coolercontrol.CoolerControl.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=CoolerControl
+Comment=Monitor and control your cooling device
+Exec=omarchy-launch-webapp https://localhost:11987/
+Terminal=false
+Type=Application
+Icon=org.coolercontrol.CoolerControl
+Categories=Utility;
+Keywords=cooling;fan control;pump control
+StartupNotify=true
+DESKTOP
+            fi
+        fi
     else
         echo "Skipping cooling tools."
     fi
