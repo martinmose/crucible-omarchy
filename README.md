@@ -67,11 +67,12 @@ git remote set-url origin git@github.com:martinmose/.dotfiles.git
 ```
 
 This interactive script will let you choose what to do:
-- **Full setup**: Remove unwanted defaults + install additions + setup dotfiles
+- **Full setup**: Remove unwanted defaults + install additions + plugins + dotfiles + keyd
 - **Remove defaults only**: Clean up Omarchy packages you don't want
 - **Install additions only**: Add your preferred packages
 - **Install plugins only**: Add and enable the Omarchy shell plugins listed in `plugins.conf`
 - **Setup dotfiles only**: Configure personal dotfiles (managed with [chezmoi](https://www.chezmoi.io/))
+- **Setup keyd only**: Install the keyd config for Danish character shortcuts (see [keyd-setup.md](docs/keyd-setup.md))
 
 ## Post-Setup Configuration
 

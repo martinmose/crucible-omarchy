@@ -32,18 +32,20 @@ echo "1. Remove unwanted default packages"
 echo "2. Install additional packages you want"
 echo "3. Install Omarchy plugins"
 echo "4. Setup personal dotfiles"
+echo "5. Setup keyd (Danish character shortcuts)"
 echo ""
 
 echo "What would you like to do?"
-echo "1) Full setup (remove defaults + install additions + plugins + setup dotfiles)"
+echo "1) Full setup (remove defaults + install additions + plugins + dotfiles + keyd)"
 echo "2) Remove unwanted default packages only"
 echo "3) Install additional packages only"
 echo "4) Install Omarchy plugins only"
 echo "5) Setup dotfiles only"
-echo "6) Exit"
+echo "6) Setup keyd (Danish character shortcuts) only"
+echo "7) Exit"
 echo ""
 
-read -p "Enter your choice (1-6): " choice
+read -p "Enter your choice (1-7): " choice
 
 case $choice in
 1)
@@ -88,6 +90,13 @@ case $choice in
   fi
 
   echo ""
+  echo "Step 6: Setting up keyd (Danish character shortcuts)..."
+  if ! ./scripts/setup-keyd.sh; then
+    echo "ERROR: Failed to setup keyd!"
+    exit 1
+  fi
+
+  echo ""
   echo "Full setup complete! You may want to reboot your system."
   ;;
 2)
@@ -111,6 +120,11 @@ case $choice in
   ./scripts/dotfiles-setup.sh
   ;;
 6)
+  echo ""
+  echo "Setting up keyd..."
+  ./scripts/setup-keyd.sh
+  ;;
+7)
   echo "Exiting..."
   exit 0
   ;;

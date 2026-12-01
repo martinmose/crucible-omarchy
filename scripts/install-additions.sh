@@ -417,6 +417,3 @@ else
 fi
 
 echo "Setup complete! You may want to reboot your system."
-echo ""
-echo "Additional setup available:"
-echo "  - Run './scripts/setup-keyd.sh' to configure Danish character shortcuts"
