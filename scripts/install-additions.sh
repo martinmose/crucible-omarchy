@@ -101,75 +101,29 @@ fi
 echo "  - Neovim tools..."
 install_packages "${DEV_TOOLS_NVIM[@]}"
 
-# Container engines: Podman (rootless, what agents use), Omarchy's Docker
-# (behind sudo, matches the servers), or both. See docs/podman-setup.md.
-echo ""
-echo "Container engines:"
-echo "  1) Podman only (rootless; removes Omarchy's Docker)"
-echo "  2) Docker only (Omarchy's, needs sudo)"
-echo "  3) Both"
-read -p "Which container engines? [1-3, default 3]: " container_choice
-case "${container_choice:-3}" in
-1) use_podman=true; use_docker=false ;;
-2) use_podman=false; use_docker=true ;;
-*) use_podman=true; use_docker=true ;;
-esac
+# Docker: Omarchy's own, made sudoless. The docker group is root-equivalent
+# (Omarchy leaves users out of it on purpose); here it is a deliberate choice
+# so agents and scripts can run containers without a prompt. See
+# docs/docker-setup.md.
+echo "  - Docker..."
+install_packages "${DOCKER_TOOLS[@]}"
+sudo systemctl enable --now docker.socket || echo "Warning: Failed to enable docker.socket"
 
-if [ "$use_podman" = true ]; then
-    echo "  - Podman..."
-    install_packages "${CONTAINER_TOOLS[@]}"
-
-    # Configure rootless Podman: user API socket (Podman Desktop and the dotfiles'
-    # lazydocker-podman talk to it), restart unit (honours restart policies on boot)
-    # and linger (user units run without an active login session).
-    echo "Configuring rootless Podman..."
-
-    # Rootless Podman needs a subordinate UID/GID range. useradd normally
-    # creates one (login.defs SUB_UID_COUNT), so this only fires on accounts
-    # that predate that default.
-    if ! grep -q "^$USER:" /etc/subuid 2>/dev/null || ! grep -q "^$USER:" /etc/subgid 2>/dev/null; then
-        echo "Adding subordinate UID/GID range for $USER..."
-        sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 "$USER" || echo "Warning: Failed to add subuid/subgid range"
-    fi
-
-    systemctl --user enable --now podman.socket || echo "Warning: Failed to enable podman.socket"
-    systemctl --user enable podman-restart.service || echo "Warning: Failed to enable podman-restart.service"
-    loginctl enable-linger "$USER" || echo "Warning: Failed to enable linger for $USER"
+if ! id -nG "$USER" | grep -qw docker; then
+    echo "Adding $USER to the docker group (sudoless Docker, takes effect after a reboot)..."
+    sudo usermod -aG docker "$USER"
+    # Same flag omarchy-setup-security-sudoless-docker sets, so Omarchy asks
+    # for the reboot that applies the group.
+    omarchy-state set reboot-required || true
 fi
 
-if [ "$use_docker" = true ]; then
-    # Omarchy installs Docker as a base package; this restores it where an
-    # earlier Podman-only run removed it. No docker group: it is root-equivalent,
-    # so Docker stays behind sudo as Omarchy intends.
-    echo "  - Docker..."
-    install_packages "${DOCKER_TOOLS[@]}"
-    sudo systemctl enable --now docker.socket || echo "Warning: Failed to enable docker.socket"
-else
-    docker_installed=()
-    for pkg in "${DOCKER_TOOLS[@]}"; do
-        if is_exact_package_installed "$pkg"; then
-            docker_installed+=("$pkg")
-        fi
-    done
-    if [ ${#docker_installed[@]} -gt 0 ]; then
-        # Stop the units first so pacman leaves no dangling sockets.target.wants links.
-        echo "Removing Omarchy's Docker: ${docker_installed[*]}"
-        sudo systemctl disable --now docker.socket docker.service 2>/dev/null || true
-        yay -Rns --noconfirm "${docker_installed[@]}"
-    fi
-fi
-
-# GPU access inside containers. The Arch package ships a pacman hook that
-# generates the CDI spec /etc/cdi/nvidia.yaml (Podman: --device
-# nvidia.com/gpu=0) on install and on every driver update. Docker's
-# `--gpus` and compose GPU reservations also need the runtime registered.
+# GPU containers (`--gpus all`, compose GPU reservations) need the NVIDIA
+# runtime registered with the daemon.
 if command -v nvidia-smi &>/dev/null; then
     echo "NVIDIA GPU detected, installing container toolkit..."
     install_packages nvidia-container-toolkit
-    if [ "$use_docker" = true ]; then
-        sudo nvidia-ctk runtime configure --runtime=docker
-        sudo systemctl restart docker || echo "Warning: Failed to restart docker"
-    fi
+    sudo nvidia-ctk runtime configure --runtime=docker
+    sudo systemctl restart docker || echo "Warning: Failed to restart docker"
 fi
 
 echo "Installing applications..."

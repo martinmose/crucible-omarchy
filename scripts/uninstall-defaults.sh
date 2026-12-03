@@ -68,6 +68,13 @@ remove_packages() {
     done
 
     if [ ${#to_remove[@]} -ne 0 ]; then
+        # Disable Podman's user units before the package takes them away, so no
+        # dangling sockets.target.wants links are left in ~/.config/systemd/user.
+        if printf '%s\n' "${to_remove[@]}" | grep -qx "podman"; then
+            echo "Disabling Podman user units..."
+            systemctl --user disable --now podman.socket podman-restart.service 2>/dev/null || true
+        fi
+
         echo "Removing: ${to_remove[*]}"
         yay -Rns --noconfirm "${to_remove[@]}"
     else
