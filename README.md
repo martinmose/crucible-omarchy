@@ -147,9 +147,9 @@ sudo tailscale up --ssh
 2. Follow the authentication link in your terminal
 3. Sign in with your Tailscale account to connect this device to your network
 
-### Podman (Rootless Containers)
+### Containers (Podman and Docker)
 
-Podman is installed instead of relying on the Docker daemon, so containers run as your user without sudo or the docker group. Podman Desktop provides the GUI. See [podman-setup.md](docs/podman-setup.md) for the socket, compose and Docker removal details.
+`install-additions.sh` asks which container engines a machine gets: Podman only, Docker only, or both (the default). Podman runs as your user without sudo or the docker group, so agents can use it; Podman Desktop provides the GUI. Docker is Omarchy's own, kept behind sudo, for setups that must behave like servers running Docker. Choosing Podman only removes Omarchy's Docker. See [podman-setup.md](docs/podman-setup.md) for the socket, compose, GPU and Docker details.
 
 ### FIDO2 Security Keys (YubiKey)
 

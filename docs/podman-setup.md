@@ -1,12 +1,12 @@
 # Podman Setup
 
-[Podman](https://podman.io/) is a daemonless, rootless container engine. It is used on this machine instead of the Docker daemon so that container commands work as a normal user without `sudo` or membership in the `docker` group (which is effectively passwordless root). This matters when AI agents need to spin up and test containers.
+[Podman](https://podman.io/) is a daemonless, rootless container engine. It is used on this machine next to Omarchy's Docker so that container commands work as a normal user without `sudo` or membership in the `docker` group (which is effectively passwordless root). This matters when AI agents need to spin up and test containers. See [Docker next to Podman](#docker-next-to-podman).
 
 Podman, Podman Desktop and podman-compose are all Apache 2.0 licensed and hosted by the CNCF.
 
 ## Installation
 
-Installed automatically via the `CONTAINER_TOOLS` array in `additional-packages.conf`. The install script then enables the user socket, the restart unit and linger.
+`scripts/install-additions.sh` asks which container engines to install: `1` Podman only (removes Omarchy's Docker), `2` Docker only, `3` both (default). Podman comes from the `CONTAINER_TOOLS` array in `additional-packages.conf`, Docker from `DOCKER_TOOLS`. For Podman the script then enables the user socket, the restart unit and linger; for Docker it enables `docker.socket` and, on NVIDIA machines, registers the NVIDIA runtime.
 
 Manual install if needed:
 
@@ -20,8 +20,7 @@ loginctl enable-linger "$USER"
 The dotfiles provide the rest:
 
 - `~/.config/containers/registries.conf` sets `docker.io` as the default registry, so short image names like `jellyfin/jellyfin` resolve without an interactive prompt (a prompt would break agents and scripts).
-- `docker` is aliased to `podman`, and `docker-compose` to `podman compose`, in `conf.d/aliases.zsh`.
-- `DOCKER_HOST` points at the Podman user socket in `conf.d/env.zsh`, so lazydocker, docker-compose and other Docker API clients talk to Podman.
+- `lazydocker-podman` (Super+Shift+D) runs lazydocker against the Podman user socket. `docker` is the real Docker CLI and talks to the root daemon.
 
 ## GPU containers
 
@@ -69,7 +68,7 @@ Persistent services live in `~/dev/containers`, one directory per service with a
 ## GUI and TUI
 
 - **Podman Desktop**: launch from the app menu. It connects to the user socket automatically.
-- **lazydocker**: works out of the box thanks to `DOCKER_HOST` from the dotfiles.
+- **lazydocker**: `lazydocker-podman` (Super+Shift+D) for Podman; `sudo lazydocker` for Docker.
 
 ## Useful Commands
 
@@ -95,36 +94,51 @@ podman unshare chown -R 1000:1000 ./config
 - **Bind-mount ownership**: files written by root inside a container appear owned by your user on the host. Files written by another in-container UID appear as high UIDs from the subuid range. Use `podman unshare` to inspect or fix them, or add `:U` to the volume mount.
 - **Compose files that mount `/var/run/docker.sock`** (Traefik, Portainer) must point at `$XDG_RUNTIME_DIR/podman/podman.sock` instead.
 - **`restart: unless-stopped` on boot** only works because `podman-restart.service` and linger are enabled. Without them, rootless containers stay down after a reboot.
-- **Do not install `podman-docker`**. It would be harmless once docker is gone, but the shell alias already covers interactive use and the package conflicts with `docker` during the transition.
+- **Do not install `podman-docker`**. It conflicts with the `docker` package.
 
-## Omarchy integration
+## Docker next to Podman
 
-Verified against the Omarchy source (`~/dev/omarchy`). Omarchy deliberately keeps the user out of the `docker` group because the group is root-equivalent, and gates Docker behind sudo or a polkit prompt instead. That is the reason `docker` needs `sudo` here, and it is also why rootless Podman is the right fit: it gives back sudo-free containers without giving anything running as your user root.
+Omarchy's Docker stays installed. Podman is for everyday containers and agents;
+Docker is for setups that must behave like the servers, which run Docker (for
+example the local inference playground, whose compose files follow Zeldoc's).
 
-Docker is removed via `uninstall-packages.conf`. What Omarchy does with Docker, and what that means:
+Omarchy deliberately keeps the user out of the `docker` group because the group
+is root-equivalent, and gates Docker behind sudo or a polkit prompt instead. Keep
+it that way: `docker` needs `sudo`, and nothing running as your user gets root
+through it. Do not use Setup > Security > Sudoless Docker.
 
-| Omarchy piece | Behaviour | After removal |
-| --- | --- | --- |
-| `docker.socket` enabled | Socket-activated root daemon | Disabled by `uninstall-defaults.sh` before the package is removed. |
-| `ufw-docker` + DNS rules in `after.rules` | Stops containers from bypassing the firewall | Package removed with docker. The rules block stays in `/etc/ufw/after.rules` and two `allow-docker-dns` rules remain; both are inert. Rootless Podman uses pasta, so published ports hit the host like any process and ufw's default deny applies. Expose a service on the LAN with `sudo ufw allow <port>`. |
-| Super+Shift+D | lazydocker as root via polkit against Docker | Rebound in the dotfiles (`hypr/bindings.lua`) to `lazydocker-podman`, which points lazydocker at the Podman socket. |
-| Docker app entry | Same launcher from the app menu | `Docker.desktop` is in the `WEBAPPS` removal list, and the post-update hook removes it again after `omarchy-refresh-applications` re-creates it. |
-| Setup > Security > Sudoless Docker | Toggles docker group membership | Menu item still shows. Harmless, do not use it. |
-| Install > Development > Docker DB | `sudo docker run` for MySQL/Postgres/Redis | **Stops working.** Run the equivalent `podman run` yourself. |
-| Windows VM | `docker compose` under the root daemon | **Stops working.** Reinstall docker if you ever need it. |
-| `omarchy-reinstall-pkgs` | Reinstalls every base package, Docker included | Only runs when you ask for it. `omarchy update` does not reinstall removed packages. Re-run `./scripts/uninstall-defaults.sh` afterwards if you use it. |
+| Omarchy piece | Behaviour |
+| --- | --- |
+| `docker.socket` enabled | Socket-activated root daemon; `sudo docker ...` starts it on first use. |
+| `ufw-docker` + DNS rules in `after.rules` | Stops Docker containers from bypassing the firewall. Rootless Podman uses pasta, so its published ports hit the host like any process and ufw's default deny applies; expose a service on the LAN with `sudo ufw allow <port>`. |
+| Super+Shift+D | Rebound in the dotfiles (`hypr/bindings.lua`) to `lazydocker-podman`, which points lazydocker at the Podman socket. |
+| Docker app entry | `Docker.desktop` (lazydocker as root against Docker) is in the `WEBAPPS` removal list; the post-update hook removes it again after `omarchy-refresh-applications` re-creates it. |
 
-Nothing in Omarchy touches `~/.config/containers`, the Podman user units or `DOCKER_HOST`.
-
-## Removing Docker
-
-Order matters on a machine that already runs services under Docker: install Podman first, move the services over (below), then remove Docker. Removing the package stops every running Docker container.
+GPUs in Docker need the NVIDIA runtime registered with the daemon, which
+Omarchy's NVIDIA setup does on install:
 
 ```bash
-cd ~/dev/crucible-omarchy && ./scripts/uninstall-defaults.sh
+sudo nvidia-ctk runtime configure --runtime=docker
+sudo systemctl restart docker
+sudo docker run --rm --gpus all docker.io/library/ubuntu nvidia-smi
 ```
 
-The script disables `docker.socket` and `docker.service`, removes `docker`, `docker-buildx`, `docker-compose` and `ufw-docker`, and drops the Docker app entry. `lazydocker` stays; it is the TUI for Podman now.
+Nothing in Omarchy touches `~/.config/containers` or the Podman user units.
+
+### Restoring Docker on a machine where Crucible removed it
+
+Crucible used to uninstall Docker. On such a machine, reinstall Omarchy's
+packages, re-enable the socket and register the NVIDIA runtime:
+
+```bash
+sudo pacman -S --needed docker docker-buildx docker-compose ufw-docker
+sudo systemctl enable --now docker.socket
+sudo nvidia-ctk runtime configure --runtime=docker   # NVIDIA machines only
+sudo systemctl restart docker
+```
+
+`/etc/docker/daemon.json` and the `ufw-docker` rules in `/etc/ufw/after.rules`
+survive the removal, so they are already in place.
 
 ## Handing Jellyfin over to Podman
 

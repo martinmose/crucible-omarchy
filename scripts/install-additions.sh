@@ -101,13 +101,27 @@ fi
 echo "  - Neovim tools..."
 install_packages "${DEV_TOOLS_NVIM[@]}"
 
-echo "  - Container tools..."
-install_packages "${CONTAINER_TOOLS[@]}"
+# Container engines: Podman (rootless, what agents use), Omarchy's Docker
+# (behind sudo, matches the servers), or both. See docs/podman-setup.md.
+echo ""
+echo "Container engines:"
+echo "  1) Podman only (rootless; removes Omarchy's Docker)"
+echo "  2) Docker only (Omarchy's, needs sudo)"
+echo "  3) Both"
+read -p "Which container engines? [1-3, default 3]: " container_choice
+case "${container_choice:-3}" in
+1) use_podman=true; use_docker=false ;;
+2) use_podman=false; use_docker=true ;;
+*) use_podman=true; use_docker=true ;;
+esac
 
-# Configure rootless Podman: user API socket (Podman Desktop, lazydocker and
-# docker-compose talk to it), restart unit (honours restart policies on boot)
-# and linger (user units run without an active login session).
-if is_installed "podman"; then
+if [ "$use_podman" = true ]; then
+    echo "  - Podman..."
+    install_packages "${CONTAINER_TOOLS[@]}"
+
+    # Configure rootless Podman: user API socket (Podman Desktop and the dotfiles'
+    # lazydocker-podman talk to it), restart unit (honours restart policies on boot)
+    # and linger (user units run without an active login session).
     echo "Configuring rootless Podman..."
 
     # Rootless Podman needs a subordinate UID/GID range. useradd normally
@@ -121,13 +135,40 @@ if is_installed "podman"; then
     systemctl --user enable --now podman.socket || echo "Warning: Failed to enable podman.socket"
     systemctl --user enable podman-restart.service || echo "Warning: Failed to enable podman-restart.service"
     loginctl enable-linger "$USER" || echo "Warning: Failed to enable linger for $USER"
+fi
 
-    # GPU access inside containers (--device nvidia.com/gpu=0). The Arch package
-    # ships a pacman hook that generates /etc/cdi/nvidia.yaml on install and on
-    # every driver update, so nothing else is needed.
-    if command -v nvidia-smi &>/dev/null; then
-        echo "NVIDIA GPU detected, installing container toolkit for CDI..."
-        install_packages nvidia-container-toolkit
+if [ "$use_docker" = true ]; then
+    # Omarchy installs Docker as a base package; this restores it where an
+    # earlier Podman-only run removed it. No docker group: it is root-equivalent,
+    # so Docker stays behind sudo as Omarchy intends.
+    echo "  - Docker..."
+    install_packages "${DOCKER_TOOLS[@]}"
+    sudo systemctl enable --now docker.socket || echo "Warning: Failed to enable docker.socket"
+else
+    docker_installed=()
+    for pkg in "${DOCKER_TOOLS[@]}"; do
+        if is_exact_package_installed "$pkg"; then
+            docker_installed+=("$pkg")
+        fi
+    done
+    if [ ${#docker_installed[@]} -gt 0 ]; then
+        # Stop the units first so pacman leaves no dangling sockets.target.wants links.
+        echo "Removing Omarchy's Docker: ${docker_installed[*]}"
+        sudo systemctl disable --now docker.socket docker.service 2>/dev/null || true
+        yay -Rns --noconfirm "${docker_installed[@]}"
+    fi
+fi
+
+# GPU access inside containers. The Arch package ships a pacman hook that
+# generates the CDI spec /etc/cdi/nvidia.yaml (Podman: --device
+# nvidia.com/gpu=0) on install and on every driver update. Docker's
+# `--gpus` and compose GPU reservations also need the runtime registered.
+if command -v nvidia-smi &>/dev/null; then
+    echo "NVIDIA GPU detected, installing container toolkit..."
+    install_packages nvidia-container-toolkit
+    if [ "$use_docker" = true ]; then
+        sudo nvidia-ctk runtime configure --runtime=docker
+        sudo systemctl restart docker || echo "Warning: Failed to restart docker"
     fi
 fi
 
