@@ -169,7 +169,7 @@ If you opted into Elgato tools during setup, OpenDeck (Stream Deck) and OpenXLR 
 
 ### WireView Pro II (GPU Power Monitor)
 
-If you opted into WireView tools during setup, `wireviewd` is enabled and the `wireview_hwmon` module exposes per-pin voltage, current, power and temperatures to `sensors` and `/sys/class/hwmon`. See [wireview-setup.md](docs/wireview-setup.md) for the manual steps and security notes.
+If you opted into WireView tools during setup, `wireviewd` is enabled and serves per-pin voltage, current, power and temperatures on an HTTP listener bound to localhost, which the bar widget reads. The `wireview_hwmon` kernel module is left out because Omarchy's Secure Boot refuses it. See [wireview-setup.md](docs/wireview-setup.md) for the manual steps, the daemon version this needs and security notes.
 
 ### Cooling (liquidctl, LACT, CoolerControl)
 

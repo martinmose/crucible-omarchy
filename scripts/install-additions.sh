@@ -241,17 +241,21 @@ DESKTOP
     fi
 fi
 
-# Optional: WireView Pro II (GPU power monitor exposed through hwmon)
+# Optional: WireView Pro II (GPU power monitor read over wireviewd's listener)
 if [ ${#WIREVIEW_TOOLS[@]} -gt 0 ]; then
     read -p "Would you like to install WireView tools (Thermal Grizzly WireView Pro II GPU power monitor)? [y/N]: " install_wireview
     if [[ "$install_wireview" =~ ^[Yy]$ ]]; then
         echo "Installing WireView tools..."
         install_packages "${WIREVIEW_TOOLS[@]}"
 
-        # The unit loads the wireview_hwmon module before the daemon starts.
+        # No hwmon module (see additional-packages.conf): the readings go to
+        # the HTTP listener, on this machine only. config set needs the
+        # daemon running and applies without a restart.
         if is_installed "wireview-hwmon"; then
             echo "Enabling WireView daemon..."
             sudo systemctl enable --now wireviewd || echo "Warning: Failed to enable wireviewd"
+            sudo wireviewctl config set remote_enabled=1 bind=127.0.0.1 ||
+                echo "Warning: Failed to turn on the WireView listener"
         fi
     else
         echo "Skipping WireView tools."
