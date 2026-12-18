@@ -410,6 +410,15 @@ else
     echo "FiraCode is already the default font."
 fi
 
+# Use Hex instead of Superwhisper for dictation
+echo "Checking Hex dictation..."
+if ! is_installed "hex-bin" || [[ "$(omarchy-default-dictation 2>/dev/null || true)" != "hex" ]]; then
+    echo "Installing and setting Hex as default dictation..."
+    omarchy-install-dictation-hex || echo "Warning: Failed to install Hex dictation"
+else
+    echo "Hex is already the default dictation backend."
+fi
+
 # Install Ghostty terminal as the last step
 echo "Checking Ghostty terminal..."
 if [[ ! -f "$HOME/.config/xdg-terminals.list" ]] ||

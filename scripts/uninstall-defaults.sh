@@ -55,6 +55,7 @@ PACKAGES_TO_REMOVE=("${PACKAGES[@]}")
 remove_packages() {
     local packages=("$@")
     local to_remove=()
+    local removed_any=false
 
     for pkg in "${packages[@]}"; do
         # Special handling for rust package - check if it's explicitly installed, not just provided
@@ -62,6 +63,14 @@ remove_packages() {
             if pacman -Qq rust 2>/dev/null | grep -q "^rust$"; then
                 to_remove+=("$pkg")
             fi
+        elif [ "$pkg" = "superwhisper-bin" ] && is_installed "$pkg" && command -v omarchy-remove-dictation-superwhisper &>/dev/null; then
+            omarchy-remove-dictation-superwhisper
+            # omarchy-remove-dictation-superwhisper removes app/current; drop its WirePlumber link if still present.
+            local wp_link="$HOME/.config/wireplumber/wireplumber.conf.d/superwhisper-keep-inputs-ready.conf"
+            if [[ -L "$wp_link" ]]; then
+                rm -f "$wp_link"
+            fi
+            removed_any=true
         elif is_installed "$pkg"; then
             to_remove+=("$pkg")
         fi
@@ -77,7 +86,7 @@ remove_packages() {
 
         echo "Removing: ${to_remove[*]}"
         yay -Rns --noconfirm "${to_remove[@]}"
-    else
+    elif [ "$removed_any" = false ]; then
         echo "No packages to remove (none are installed)"
     fi
 }
